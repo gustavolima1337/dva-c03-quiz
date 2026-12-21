@@ -1,5 +1,8 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, useContext, createContext } from "react";
 import { BANCO, DOMINIOS, TIPOS, normalizar } from "./questoes/index.js";
+import { CONCEITOS, CATEGORIAS, conceitoPorServico } from "./conceitos.js";
+
+const ConceitoCtx = createContext(() => {});
 
 /* ───────────────────────── constantes ───────────────────────── */
 const LS = "dva_c03_v1";
@@ -274,6 +277,28 @@ button{font:inherit;color:inherit}
 .badge-n{font-family:var(--F);font-weight:700;font-size:.8rem}
 .badge-d{font-size:.7rem;color:var(--t3)}
 
+/* conceitos */
+.btn-teoria{margin-top:1rem;background:transparent;border:1px solid var(--b2);padding:.55rem .9rem;cursor:pointer;font-family:var(--M);font-size:.66rem;color:var(--ac);letter-spacing:.04em}
+.btn-teoria:hover{border-color:var(--ac)}
+.busca{width:100%;background:var(--s1);border:1px solid var(--b2);padding:.85rem 1rem;color:var(--tx);font-size:.95rem;outline:none}
+.busca:focus{border-color:var(--ac)}
+.conc summary{align-items:center}
+.cc-nome{font-family:var(--F);font-weight:700;font-size:1rem}
+.cc-h{font-family:var(--F);font-weight:800;font-size:1.9rem;letter-spacing:-.03em;margin-top:.4rem}
+.cc-resumo{font-size:.93rem;line-height:1.7;color:var(--tx);margin-bottom:.4rem}
+.cc-l{font-family:var(--M);font-size:.56rem;text-transform:uppercase;letter-spacing:.14em;color:var(--ac);margin:1.2rem 0 .5rem}
+.cc-l.er{color:var(--er)}
+.cc ul{list-style:none;display:flex;flex-direction:column;gap:.4rem}
+.cc li{font-size:.86rem;color:var(--t2);line-height:1.6;display:flex;gap:.6rem}
+.cc li::before{content:'—';color:var(--t3);flex-shrink:0}
+.cc-num li{color:var(--tx);font-family:var(--M);font-size:.74rem}
+.cc-num li::before{content:'#';color:var(--ac)}
+.cc-peg li::before{content:'!';color:var(--er);font-weight:700}
+.cc .code{margin-bottom:0}
+.modal-bg{position:fixed;inset:0;z-index:8000;background:rgba(0,0,0,.72);display:flex;justify-content:center;align-items:flex-start;padding:4vh 1rem;overflow-y:auto}
+.modal{background:var(--bg);border:1px solid var(--b2);max-width:860px;width:100%;padding:1.6rem 1.8rem 2rem;animation:fadeUp .3s cubic-bezier(.22,1,.36,1)}
+.modal-top{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1rem;border-bottom:1px solid var(--b1);padding-bottom:1rem}
+
 /* importar */
 .drop{border:1px dashed var(--b2);padding:3rem 1.5rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
 .drop:hover,.drop.over{border-color:var(--ac);background:rgba(255,153,0,.03)}
@@ -320,6 +345,7 @@ function TopBar({ st, go, progresso, timer }) {
         <button className="link brand" style={{ fontSize: ".78rem", color: "var(--tx)" }} onClick={() => go("home")}>DVA<b style={{ color: "var(--ac)" }}>·</b>C03</button>
         <button className="link" onClick={() => go("home")}>Início</button>
         <button className="link" onClick={() => go("analise")}>Análise</button>
+        <button className="link" onClick={() => go("conceitos")}>Conceitos</button>
         <button className="link" onClick={() => go("importar")}>Importar</button>
         <div className="tb-stats">
           {timer}
@@ -431,6 +457,7 @@ function HomeScreen({ st, banco, iniciar }) {
 }
 
 function Questao({ q, sel, setSel, corrigida, mostrarPorque = true }) {
+  const abrirConceito = useContext(ConceitoCtx);
   const certas = q.alt.filter((a) => a.ok).map((a) => a.k);
   const clicar = (k) => {
     if (corrigida) return;
@@ -458,6 +485,9 @@ function Questao({ q, sel, setSel, corrigida, mostrarPorque = true }) {
           );
         })}
       </div>
+      {corrigida && conceitoPorServico[q.s] && (
+        <button className="btn-teoria" onClick={() => abrirConceito(q.s)}>📖 Ver teoria de {q.s}</button>
+      )}
     </>
   );
 }
@@ -521,7 +551,7 @@ function QuizScreen({ sessao, registrar, finalizar, setTimerNode }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || document.querySelector(".modal")) return;
       const n = parseInt(e.key, 10);
       if (n >= 1 && n <= q.alt.length && !corrigida) {
         const k = q.alt[n - 1].k;
@@ -809,6 +839,125 @@ function ImportarScreen({ st, setExtras }) {
   );
 }
 
+/* ───────────────────────── conceitos ───────────────────────── */
+function ConceitoCorpo({ c }) {
+  return (
+    <div className="cc">
+      <p className="cc-resumo">{c.resumo}</p>
+      {c.quando?.length > 0 && (
+        <>
+          <div className="cc-l">Quando usar</div>
+          <ul>{c.quando.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        </>
+      )}
+      {c.numeros?.length > 0 && (
+        <>
+          <div className="cc-l">Números que caem na prova</div>
+          <ul className="cc-num">{c.numeros.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        </>
+      )}
+      {c.comparar?.length > 0 && (
+        <>
+          <div className="cc-l">Comparações e conceitos-chave</div>
+          <ul>{c.comparar.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        </>
+      )}
+      {c.codigo && (
+        <>
+          <div className="cc-l">Código / CLI</div>
+          <pre className="code">{c.codigo}</pre>
+        </>
+      )}
+      {c.pegadinhas?.length > 0 && (
+        <>
+          <div className="cc-l er">Pegadinhas</div>
+          <ul className="cc-peg">{c.pegadinhas.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ConceitoModal({ s, fechar }) {
+  const c = conceitoPorServico[s];
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && fechar();
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [fechar]);
+  if (!c) return null;
+  return (
+    <div className="modal-bg" onClick={fechar}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Teoria de ${c.s}`}>
+        <div className="modal-top">
+          <div><span className="tag">{c.cat}</span><h3 className="cc-h">{c.s}</h3></div>
+          <button className="btn" onClick={fechar}>Fechar ✕</button>
+        </div>
+        <ConceitoCorpo c={c} />
+      </div>
+    </div>
+  );
+}
+
+function ConceitosScreen({ banco, st, iniciar }) {
+  const [cat, setCat] = useState("");
+  const [busca, setBusca] = useState("");
+  const [abertos, setAbertos] = useState({});
+  const termo = busca.trim().toLowerCase();
+  const lista = CONCEITOS.filter(
+    (c) => (!cat || c.cat === cat) && (!termo || JSON.stringify(c).toLowerCase().includes(termo))
+  );
+  const stats = (s) => {
+    const qs = banco.filter((q) => q.s === s);
+    const vistas = qs.filter((q) => st.hist[q.id]);
+    const ok = vistas.filter((q) => st.hist[q.id].ultimaOk).length;
+    return { qs, vistas: vistas.length, ok };
+  };
+
+  return (
+    <div className="wrap screen">
+      <h2 className="h2">Conceitos <em>por serviço</em></h2>
+      <p className="lead">
+        Resumo de cada serviço do banco: quando usar, números que caem na prova, comparações, código e pegadinhas.
+        Leia a teoria e treine o serviço logo em seguida.
+      </p>
+      <input className="busca" placeholder="Buscar (ex.: visibility, RCU, IMDSv2, Guardrails)…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      <div className="chips" style={{ margin: "1rem 0 1.5rem" }}>
+        <button className={`chip ${!cat ? "on" : ""}`} onClick={() => setCat("")}>Todos<small>{CONCEITOS.length}</small></button>
+        {CATEGORIAS.map((k) => (
+          <button key={k} className={`chip ${cat === k ? "on" : ""}`} onClick={() => setCat(k)}>
+            {k}<small>{CONCEITOS.filter((c) => c.cat === k).length}</small>
+          </button>
+        ))}
+      </div>
+      {!lista.length && <p className="lead">Nada encontrado para “{busca}”.</p>}
+      {lista.map((c) => {
+        const { qs, vistas, ok } = stats(c.s);
+        const aberto = abertos[c.s] || !!termo;
+        return (
+          <details key={c.s} className="rev conc" open={aberto} onToggle={(e) => { const v = e.currentTarget.open; setAbertos((a) => (a[c.s] === v ? a : { ...a, [c.s]: v })); }}>
+            <summary>
+              <span className="cc-nome">{c.s}</span>
+              <span className="tag">{c.cat}</span>
+              <span className="mono-s" style={{ marginLeft: "auto" }}>
+                {qs.length} questões{vistas ? ` · ${pct(ok, vistas)}% de acerto` : ""}
+              </span>
+            </summary>
+            <div className="rev-body">
+              <ConceitoCorpo c={c} />
+              {qs.length > 0 && (
+                <div className="row" style={{ marginTop: "1.2rem" }}>
+                  <button className="btn pri" onClick={() => iniciar("treino", embaralhar(qs))}>Treinar {c.s} ({qs.length}) →</button>
+                </div>
+              )}
+            </div>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ───────────────────────── app ───────────────────────── */
 export default function App() {
   const [st, setSt] = useState(carregar);
@@ -817,6 +966,8 @@ export default function App() {
   const [resultado, setResultado] = useState(null);
   const [toast, setToast] = useState(null);
   const [timerNode, setTimerNode] = useState(null);
+  const [conceito, setConceito] = useState(null);
+  const fecharConceito = useCallback(() => setConceito(null), []);
 
   useEffect(() => {
     localStorage.setItem(LS, JSON.stringify(st));
@@ -908,8 +1059,9 @@ export default function App() {
   };
 
   return (
-    <>
+    <ConceitoCtx.Provider value={setConceito}>
       <style>{S}</style>
+      {conceito && <ConceitoModal s={conceito} fechar={fecharConceito} />}
       <div className="grid-bg" />
       {toast && <div className="toast" key={toast.key}>{toast.txt}</div>}
 
@@ -937,6 +1089,7 @@ export default function App() {
           {tela === "analise" && (
             <AnaliseScreen st={st} banco={banco} resetar={() => { localStorage.removeItem(LS); setSt({ ...estadoInicial(), nome: st.nome }); }} />
           )}
+          {tela === "conceitos" && <ConceitosScreen banco={banco} st={st} iniciar={iniciar} />}
           {tela === "importar" && <ImportarScreen st={st} setExtras={(extras) => setSt((s) => ({ ...s, extras }))} />}
           <footer className="ft">
             <span>Projeto de estudo independente · não afiliado à AWS</span>
@@ -944,6 +1097,6 @@ export default function App() {
           </footer>
         </>
       )}
-    </>
+    </ConceitoCtx.Provider>
   );
 }

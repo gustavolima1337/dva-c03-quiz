@@ -1,4 +1,5 @@
 import { BANCO, DOMINIOS } from "../src/questoes/index.js";
+import { conceitoPorServico } from "../src/conceitos.js";
 let erros = 0;
 const ids = new Set();
 for (const q of BANCO) {
@@ -13,6 +14,7 @@ for (const q of BANCO) {
   if (ok > 1 && !q.e.includes(`Escolha ${ok}`)) prob.push(`enunciado não bate com ${ok} corretas`);
   if (q.a.some((a) => !a.porque)) prob.push("alternativa sem 'porque'");
   if (!q.x) prob.push("sem explicação");
+  if (!conceitoPorServico[q.s]) prob.push(`serviço sem conceito: ${q.s}`);
   if (prob.length) { erros++; console.log(q.id, prob.join("; ")); }
 }
 const por = {};
