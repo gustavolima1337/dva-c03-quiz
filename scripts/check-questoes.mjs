@@ -15,8 +15,24 @@ for (const q of BANCO) {
   if (q.a.some((a) => !a.porque)) prob.push("alternativa sem 'porque'");
   if (!q.x) prob.push("sem explicação");
   if (!conceitoPorServico[q.s]) prob.push(`serviço sem conceito: ${q.s}`);
+  // Anti-viés: na prova real as erradas são plausíveis e do mesmo tamanho da correta.
+  const media = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+  const mCertas = media(q.a.filter((a) => a.ok).map((a) => a.texto.length));
+  const mErradas = media(q.a.filter((a) => !a.ok).map((a) => a.texto.length));
+  const curtas = mCertas < 40 && mErradas < 40; // nomes curtos (ex.: "Rolling") não revelam a resposta
+  if (!curtas && mCertas > mErradas * 1.3) prob.push(`correta muito mais longa (${mCertas.toFixed(0)} vs ${mErradas.toFixed(0)} car.)`);
+  if (!curtas && mCertas < mErradas * 0.6) prob.push(`correta muito mais curta (${mCertas.toFixed(0)} vs ${mErradas.toFixed(0)} car.)`);
   if (prob.length) { erros++; console.log(q.id, prob.join("; ")); }
 }
+// A correta não pode ser "a mais longa" com frequência (no acaso seria ~25%).
+const unicas = BANCO.filter((q) => !q.multi);
+const maisLonga = unicas.filter((q) => {
+  const c = q.a.find((a) => a.ok).texto.length;
+  return q.a.every((a) => a.ok || a.texto.length < c);
+}).length;
+const taxa = maisLonga / unicas.length;
+console.log(`Correta é a mais longa em ${maisLonga}/${unicas.length} (${(taxa * 100).toFixed(0)}%) — aceitável entre 15% e 35%`);
+if (taxa > 0.35 || taxa < 0.15) erros++;
 const por = {};
 for (const q of BANCO) por[q.d] = (por[q.d] || 0) + 1;
 console.log("Total:", BANCO.length, "| por domínio:", por, "| múltiplas:", BANCO.filter((q) => q.multi).length);
