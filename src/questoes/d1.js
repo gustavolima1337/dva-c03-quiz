@@ -151,6 +151,103 @@ def handler(event, context):
     x: "Ao publicar uma nova versão da layer, cada função precisa ser atualizada para usá-la.",
   },
   {
+    id: "lam-13", d: 1, s: "Lambda", t: "erro",
+    e: "Um desenvolvedor criou duas filas SQS e uma função Lambda cuja role de execução tem apenas a policy gerenciada AWSLambdaBasicExecutionRole. Ao configurar uma das filas como destino OnSuccess pela CLI, o comando falha com: 'InvalidParameterValueException: The function execution role does not have permissions to call SendMessage'. Qual é a correção?",
+    a: [
+      ["Adicionar à role de execução da função uma policy que permita sqs:SendMessage nos ARNs das filas de destino.", true, "O Lambda entrega o registro com as credenciais da role de execução e valida isso já na configuração."],
+      ["Adicionar à access policy da fila uma permissão para o principal lambda.amazonaws.com executar sqs:SendMessage.", false, "Quem envia é a função, usando a role de execução; a policy da fila não supre a falta na role."],
+      ["Anexar à role de execução a policy AWSLambdaSQSQueueExecutionRole, que concede as permissões de fila ao Lambda.", false, "Essa policy dá ReceiveMessage, DeleteMessage e GetQueueAttributes para consumir de SQS, não SendMessage."],
+      ["Conceder ao usuário IAM que executa o comando da CLI a permissão sqs:SendMessage nas duas filas de destino.", false, "As permissões de quem configura não são usadas na entrega; vale a role da função."],
+    ],
+    x: "Para destinos e DLQ, a role de execução precisa da permissão de escrita no alvo: sqs:SendMessage, sns:Publish, lambda:InvokeFunction ou events:PutEvents. Para consumir de uma fila (event source mapping), as permissões são outras.",
+  },
+  {
+    id: "lam-14", d: 1, s: "Lambda", t: "multipla",
+    e: "Uma função Lambda invocada de forma assíncrona usa hoje uma dead-letter queue SQS para guardar os eventos que falham. O time avalia trocar a DLQ por Lambda Destinations. Quais são vantagens dos destinos em relação à DLQ? (Escolha 2)",
+    a: [
+      ["Podem registrar também as invocações bem-sucedidas, com um destino OnSuccess separado do OnFailure.", true, "A DLQ recebe apenas falhas."],
+      ["O registro traz o contexto da invocação, como a condição da falha e a resposta da função, além do evento.", true, "A DLQ guarda o evento original; os destinos incluem requestContext, responseContext e responsePayload."],
+      ["Garantem entrega exactly-once do registro, enquanto a DLQ pode receber o mesmo evento mais de uma vez.", false, "Nenhum dos dois mecanismos garante exactly-once."],
+      ["Eliminam as retentativas automáticas, entregando a falha ao destino logo após a primeira tentativa.", false, "As retentativas continuam; o destino recebe o registro depois que elas se esgotam."],
+      ["Também funcionam em invocações síncronas, o que permite capturar os erros de chamadas do API Gateway.", false, "Destinos valem para invocação assíncrona e alguns event source mappings, não para síncrona."],
+    ],
+    x: "DLQ: só falhas, só SQS ou SNS, só o evento. Destinos: sucesso e falha; SQS, SNS, Lambda, EventBridge (e S3 para falhas), com o contexto completo da invocação.",
+  },
+  {
+    id: "lam-15", d: 1, s: "Lambda", t: "cli",
+    e: "Uma função tem destinos OnSuccess e OnFailure apontando para filas SQS, e a role de execução tem as permissões necessárias. Para testar, o desenvolvedor roda 'aws lambda invoke --function-name minhaFn out.json' várias vezes. A função executa com sucesso, mas nenhuma mensagem chega à fila de sucesso. Qual é a causa mais provável?",
+    a: [
+      ["O comando usa a invocação síncrona padrão, e os destinos só são acionados em invocações assíncronas.", true, "Sem --invocation-type Event, o tipo é RequestResponse e o resultado volta só para quem chamou."],
+      ["A fila de sucesso tem visibility timeout menor que a duração da função, e por isso as mensagens somem.", false, "Visibility timeout só esconde a mensagem por um tempo; ela não é apagada."],
+      ["Os destinos levam até uma hora para serem aplicados depois de configurados na função pela AWS CLI.", false, "A configuração passa a valer em segundos."],
+      ["O destino OnSuccess só recebe registros quando a função devolve explicitamente um statusCode 200.", false, "Qualquer execução sem erro conta como sucesso; não há exigência de statusCode."],
+    ],
+    x: "Para testar destinos pela CLI: aws lambda invoke --invocation-type Event ... A resposta é 202 e o resultado vai para o destino.",
+  },
+  {
+    id: "lam-16", d: 1, s: "Lambda", t: "calculo",
+    e: "Uma função Lambda é invocada de forma assíncrona, com MaximumRetryAttempts igual a 2 e um destino OnFailure. Um evento específico faz o código lançar uma exceção em toda execução. Quantas vezes a função executa esse evento antes de o registro chegar ao destino de falha?",
+    a: [
+      ["3", true, "1 tentativa original + 2 retentativas."],
+      ["2", false, "Esqueceu a tentativa original; 2 são só as retentativas."],
+      ["1", false, "Seria o caso com MaximumRetryAttempts igual a 0."],
+      ["4", false, "Não há tentativa além da original e das 2 retentativas configuradas."],
+    ],
+    x: "Entre as tentativas o Lambda espera cerca de 1 minuto e depois cerca de 2 minutos. MaximumRetryAttempts vai de 0 a 2.",
+  },
+  {
+    id: "lam-17", d: 1, s: "Lambda", t: "cli",
+    e: "Uma função assíncrona processa cotações que perdem o valor depois de 10 minutos. Quando a função sofre throttling, o Lambda continua tentando entregar esses eventos por horas. O time quer descartar eventos com mais de 10 minutos e registrá-los em uma fila de falhas. Qual comando atende?",
+    a: [
+      ["aws lambda put-function-event-invoke-config --function-name fn --maximum-event-age-in-seconds 600 --destination-config 'OnFailure={Destination=<arn-fila>}'", true, "A idade máxima vai de 60 s a 21600 s (6 h); ao expirar, o evento vai para o OnFailure."],
+      ["aws lambda put-function-event-invoke-config --function-name fn --maximum-retry-attempts 0 --maximum-event-age-in-seconds 21600 --destination-config 'OnFailure={Destination=<arn-fila>}'", false, "Retentativas contam erros da função; com idade de 6 h, após throttling o Lambda segue tentando até a idade máxima."],
+      ["aws lambda update-function-configuration --function-name fn --timeout 600 --dead-letter-config TargetArn=<arn-fila-de-falhas>", false, "Timeout limita a duração de uma execução, não a idade do evento na fila interna."],
+      ["aws sqs set-queue-attributes --queue-url <url-fila-de-falhas> --attributes MessageRetentionPeriod=600,VisibilityTimeout=600", false, "A retenção da fila de destino não controla a fila interna de eventos do Lambda."],
+    ],
+    x: "MaximumRetryAttempts (0–2) trata erros da função. MaximumEventAgeInSeconds (60–21600) limita quanto tempo o evento pode esperar, inclusive em throttling.",
+  },
+  {
+    id: "lam-18", d: 1, s: "Lambda", t: "codigo",
+    e: "O registro abaixo chegou à fila configurada como destino OnFailure de uma função invocada de forma assíncrona. O que ele indica?",
+    c: `{
+  "requestContext": {
+    "condition": "EventAgeExceeded",
+    "functionArn": "arn:aws:lambda:us-east-1:<conta>:function:fn:$LATEST"
+  },
+  "requestPayload": { "pedido": 42 }
+}`,
+    a: [
+      ["O evento ficou na fila interna além da idade máxima configurada, sem ser processado a tempo.", true, "EventAgeExceeded: o evento expirou, por exemplo, durante throttling."],
+      ["A função executou o evento e lançou uma exceção em todas as tentativas permitidas na configuração.", false, "Esse caso aparece com a condição RetriesExhausted."],
+      ["A função terminou com sucesso, mas passou do timeout configurado antes de registrar a resposta.", false, "Timeout é erro de função e entra em RetriesExhausted; sucesso vai para OnSuccess."],
+      ["O registro ficou grande demais para a fila de destino e foi truncado antes da entrega pelo Lambda.", false, "Não existe essa condição; o campo condition indica o motivo da falha."],
+    ],
+    x: "Condições comuns no registro de falha: RetriesExhausted (erros esgotaram as retentativas) e EventAgeExceeded (o evento expirou).",
+  },
+  {
+    id: "lam-19", d: 1, s: "Lambda", t: "multipla",
+    e: "Uma função assíncrona grava cobranças em uma tabela DynamoDB. O time notou cobranças duplicadas: às vezes o mesmo evento é processado duas vezes, mesmo sem erro no código. Quais ações evitam a duplicidade? (Escolha 2)",
+    a: [
+      ["Usar um identificador único do evento como chave e gravar com a condição attribute_not_exists.", true, "A escrita condicional falha se o item já existe, tornando a gravação idempotente."],
+      ["Usar o utilitário de idempotência do Powertools for AWS Lambda com uma tabela de persistência.", true, "Guarda o resultado por chave de idempotência e devolve o mesmo resultado em repetições."],
+      ["Definir MaximumRetryAttempts como 0, o que garante que cada evento seja entregue uma única vez.", false, "Reduz retentativas por erro, mas a entrega assíncrona é at-least-once."],
+      ["Configurar um destino OnSuccess, que bloqueia novas entregas de eventos já processados com sucesso.", false, "OnSuccess só registra o resultado; não deduplica."],
+      ["Aumentar a reserved concurrency para que cada evento seja processado por um só ambiente de execução.", false, "Concorrência não impede reentregas do mesmo evento."],
+    ],
+    x: "A invocação assíncrona é at-least-once: o mesmo evento pode chegar mais de uma vez. Torne o processamento idempotente.",
+  },
+  {
+    id: "lam-20", d: 1, s: "Lambda", t: "conceito",
+    e: "Uma função Lambda consome uma fila SQS por meio de um event source mapping. O time quer que as mensagens que falharem repetidamente sejam separadas para análise, sem bloquear as demais. Qual configuração atende?",
+    a: [
+      ["Uma redrive policy na fila de origem, com maxReceiveCount e uma DLQ SQS de destino.", true, "No polling de SQS, quem controla as retentativas é a fila; o Lambda apenas lê as mensagens."],
+      ["Um destino OnFailure na função, criado com o comando put-function-event-invoke-config.", false, "Essa configuração vale para invocações assíncronas, não para o polling de SQS."],
+      ["Uma dead-letter queue na configuração da função, definida com o parâmetro --dead-letter-config.", false, "A DLQ da função vale para invocações assíncronas; no polling de SQS ela não é usada."],
+      ["MaximumRetryAttempts igual a 2 no event source mapping, junto com um destino de falha.", false, "Esse parâmetro do mapping existe para streams (Kinesis, DynamoDB), não para SQS."],
+    ],
+    x: "Assíncrona: retentativas, DLQ e destinos são da função. SQS: retentativas e DLQ são da fila (redrive). Streams: retentativas e destino de falha são do event source mapping.",
+  },
+  {
     id: "apigw-01", d: 1, s: "API Gateway", t: "codigo",
     e: "Uma API REST no API Gateway usa integração Lambda proxy. A função abaixo executa sem erros, conforme o log, mas o cliente sempre recebe 502 Bad Gateway, e o log de execução da API mostra 'Malformed Lambda proxy response'. Qual é a causa?",
     c: `def handler(event, context):
