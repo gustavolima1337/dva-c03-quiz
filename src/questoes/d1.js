@@ -248,6 +248,79 @@ def handler(event, context):
     x: "Assíncrona: retentativas, DLQ e destinos são da função. SQS: retentativas e DLQ são da fila (redrive). Streams: retentativas e destino de falha são do event source mapping.",
   },
   {
+    id: "cmp-dlq-01", d: 1, s: "Lambda", t: "conceito",
+    e: "Uma função Lambda é invocada de forma assíncrona pelo EventBridge para processar pedidos. Sempre que um pedido for processado com sucesso, uma segunda função precisa receber o resultado para emitir a nota fiscal. O time quer a solução com MENOR esforço de código e sem acoplar as duas funções. O que deve ser feito?",
+    a: [
+      ["Configurar um destino OnSuccess apontando para a segunda função, que recebe o resultado no responsePayload.", true, "O Lambda entrega o registro de sucesso à outra função sem código extra de integração."],
+      ["Configurar uma DLQ do tipo SNS na primeira função e inscrever a segunda função no tópico de notificações.", false, "A DLQ só recebe eventos que falharam; sucessos nunca chegam a ela."],
+      ["Adicionar ao fim do handler uma chamada lambda.invoke assíncrona para a segunda função, com o resultado.", false, "Funciona, mas exige código, permissão extra e acopla as duas funções."],
+      ["Criar uma máquina de estados no Step Functions que chama as duas funções em sequência a cada pedido.", false, "Funciona, mas é mais esforço que um destino para um encadeamento simples."],
+    ],
+    x: "OnSuccess aceita SQS, SNS, Lambda e EventBridge como alvo. É a forma nativa de encadear uma ação após o sucesso de uma invocação assíncrona.",
+  },
+  {
+    id: "cmp-dlq-02", d: 4, s: "Lambda", t: "codigo",
+    e: "Um desenvolvedor investiga eventos que falharam numa função assíncrona. Com a DLQ antiga, ele só via o evento original. Agora a função usa um destino OnFailure e o registro abaixo chegou à fila. Em qual campo ele encontra a mensagem da exceção e o stack trace?",
+    c: `{
+  "requestContext": { "condition": "RetriesExhausted", "approximateInvokeCount": 3 },
+  "requestPayload":  { "pedido": 42 },
+  "responseContext": { "statusCode": 200, "executedVersion": "$LATEST", "functionError": "Unhandled" },
+  "responsePayload": { ... }
+}`,
+    a: [
+      ["responsePayload", true, "Traz errorMessage, errorType e stackTrace da última tentativa."],
+      ["requestPayload", false, "É o evento que a função recebeu, igual ao que a DLQ guardava."],
+      ["requestContext.condition", false, "Diz só o motivo do envio ao destino (RetriesExhausted)."],
+      ["responseContext.functionError", false, "Indica apenas que houve erro não tratado, sem detalhes."],
+    ],
+    x: "requestContext = metadados da invocação; requestPayload = evento; responseContext = status e versão executada; responsePayload = retorno da função ou o erro.",
+  },
+  {
+    id: "cmp-dlq-03", d: 1, s: "Lambda", t: "multipla",
+    e: "Uma empresa mantém funções antigas que usam dead-letter queue em vez de Lambda Destinations e quer padronizar o alvo de falhas. Quais recursos podem ser configurados como DLQ de uma função Lambda? (Escolha 2)",
+    a: [
+      ["Uma fila Amazon SQS standard", true, "Tipo aceito como DLQ da função."],
+      ["Um tópico Amazon SNS standard", true, "Tipo aceito como DLQ da função."],
+      ["Uma fila Amazon SQS FIFO", false, "A DLQ da função não aceita filas FIFO."],
+      ["Um event bus do EventBridge", false, "EventBridge é aceito como destino, não como DLQ."],
+      ["Outra função AWS Lambda", false, "Lambda é aceito como destino, não como DLQ."],
+    ],
+    x: "DLQ: só SQS standard ou SNS. Destinations: SQS, SNS, Lambda, EventBridge e S3 (para falhas).",
+  },
+  {
+    id: "cmp-dlq-04", d: 1, s: "Lambda", t: "cli",
+    e: "Um script de infraestrutura antigo precisa configurar uma dead-letter queue SQS em uma função Lambda já existente, no modelo legado, sem usar Lambda Destinations. Qual comando da AWS CLI faz isso?",
+    a: [
+      ["aws lambda update-function-configuration --function-name fn --dead-letter-config TargetArn=<arn-fila>", true, "A DLQ faz parte da configuração da função (DeadLetterConfig)."],
+      ["aws lambda put-function-event-invoke-config --function-name fn --dead-letter-config TargetArn=<arn-fila>", false, "Esse comando configura retentativas e destinos; não tem --dead-letter-config."],
+      ["aws lambda create-event-source-mapping --function-name fn --event-source-arn <arn-fila> --batch-size 1", false, "Isso faz a função consumir a fila, o contrário de enviar falhas para ela."],
+      ["aws sqs set-queue-attributes --queue-url <url-fila> --attributes Policy=<policy-lambda-sendmessage>", false, "Ajusta a policy da fila, mas não liga a fila à função como DLQ."],
+    ],
+    x: "DLQ: update-function-configuration --dead-letter-config. Destinos: put-function-event-invoke-config --destination-config.",
+  },
+  {
+    id: "cmp-dlq-05", d: 3, s: "Lambda", t: "conceito",
+    e: "Uma função Lambda tem os aliases DEV e PROD. Os eventos assíncronos que falharem em PROD devem ir para uma fila monitorada pelo time de operações; os de DEV, para uma fila de testes. O time quer fazer isso sem duplicar a função. O que atende?",
+    a: [
+      ["Usar put-function-event-invoke-config com --qualifier em cada alias e um destino OnFailure diferente.", true, "A configuração de invocação assíncrona pode ser definida por versão ou alias."],
+      ["Usar update-alias com --dead-letter-config em cada alias, apontando para uma DLQ diferente em cada um.", false, "update-alias não tem esse parâmetro; a DLQ fica na configuração da função."],
+      ["Usar uma variável de ambiente com o ARN da fila e enviar a mensagem de falha no bloco except do código.", false, "Variáveis pertencem à versão e o envio manual não cobre falhas como timeout."],
+      ["Usar uma única DLQ e um filtro de assinatura SNS por alias para separar as mensagens de cada ambiente.", false, "A DLQ não informa o alias de forma filtrável; é uma solução mais complexa e frágil."],
+    ],
+    x: "EventInvokeConfig aceita --qualifier (versão ou alias). Assim cada ambiente tem suas próprias retentativas e destinos.",
+  },
+  {
+    id: "cmp-dlq-06", d: 4, s: "Lambda", t: "conceito",
+    e: "Uma função Lambda consome um Kinesis Data Stream. Quando um lote falha repetidamente, o time quer guardar informações sobre ele para reprocessar depois, sem bloquear o shard. Foi configurado um destino on-failure SQS no event source mapping. O que chega a essa fila?",
+    a: [
+      ["Metadados do lote, como shard e sequence numbers; os dados precisam ser lidos do stream depois.", true, "Em streams, o registro aponta onde estão os dados; eles continuam no stream até expirar."],
+      ["Os registros completos do lote que falhou, prontos para serem reprocessados diretamente da fila.", false, "Para streams, o destino recebe só metadados, não os registros em si."],
+      ["Nada, porque destinos on-failure funcionam apenas para invocações assíncronas da função Lambda.", false, "O event source mapping de streams também aceita destino on-failure."],
+      ["O evento original com os atributos ErrorCode e ErrorMessage, no mesmo formato de uma DLQ da função.", false, "Esse é o formato da DLQ em invocação assíncrona, não de streams."],
+    ],
+    x: "Em Kinesis e DynamoDB Streams, combine o destino on-failure com MaximumRetryAttempts, MaximumRecordAgeInSeconds e BisectBatchOnFunctionError. Reprocesse antes que a retenção do stream expire.",
+  },
+  {
     id: "apigw-01", d: 1, s: "API Gateway", t: "codigo",
     e: "Uma API REST no API Gateway usa integração Lambda proxy. A função abaixo executa sem erros, conforme o log, mas o cliente sempre recebe 502 Bad Gateway, e o log de execução da API mostra 'Malformed Lambda proxy response'. Qual é a causa?",
     c: `def handler(event, context):

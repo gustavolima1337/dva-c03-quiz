@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, useContext, createContext } from "react";
 import { BANCO, DOMINIOS, TIPOS, normalizar } from "./questoes/index.js";
 import { CONCEITOS, CATEGORIAS, conceitoPorServico } from "./conceitos.js";
+import { COMPARATIVOS } from "./comparativos.js";
 
 const ConceitoCtx = createContext(() => {});
 
@@ -299,6 +300,23 @@ button{font:inherit;color:inherit}
 .modal{background:var(--bg);border:1px solid var(--b2);max-width:860px;width:100%;padding:1.6rem 1.8rem 2rem;animation:fadeUp .3s cubic-bezier(.22,1,.36,1)}
 .modal-top{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1rem;border-bottom:1px solid var(--b1);padding-bottom:1rem}
 
+/* comparativos */
+.cmp-tab{width:100%;overflow-x:auto;margin:.4rem 0 .2rem}
+.cmp-tab table{width:100%;border-collapse:collapse;font-size:.8rem;min-width:720px}
+.cmp-tab th,.cmp-tab td{border:1px solid var(--b1);padding:.55rem .7rem;text-align:left;vertical-align:top;line-height:1.5}
+.cmp-tab thead th{font-family:var(--M);font-size:.6rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ac);background:var(--s1)}
+.cmp-tab tbody th{color:var(--tx);font-weight:500;background:var(--s1);width:17%}
+.cmp-tab td{color:var(--t2)}
+.cmp-lados{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.8rem;margin-top:.4rem}
+.cmp-lado{border:1px solid var(--b1);padding:1rem;background:var(--s1);min-width:0}
+.cmp-lado h4{font-family:var(--F);font-size:1rem;margin-bottom:.5rem}
+.cmp-lado p{font-size:.84rem;line-height:1.65;color:var(--t2)}
+.cmp-lado ol{margin:.7rem 0 .8rem 1.1rem;font-size:.8rem;color:var(--tx);line-height:1.6}
+.cmp-lado .code{font-size:.64rem;margin:0;white-space:pre-wrap;word-break:break-all}
+.cmp-lado ol{list-style:none;margin-left:0;counter-reset:passo}
+.cmp-lado ol li{counter-increment:passo}
+.cmp-lado ol li::before{content:counter(passo) ".";color:var(--ac);font-family:var(--M)}
+
 /* importar */
 .drop{border:1px dashed var(--b2);padding:3rem 1.5rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
 .drop:hover,.drop.over{border-color:var(--ac);background:rgba(255,153,0,.03)}
@@ -346,6 +364,7 @@ function TopBar({ st, go, progresso, timer }) {
         <button className="link" onClick={() => go("home")}>Início</button>
         <button className="link" onClick={() => go("analise")}>Análise</button>
         <button className="link" onClick={() => go("conceitos")}>Conceitos</button>
+        <button className="link" onClick={() => go("comparativos")}>Comparativos</button>
         <button className="link" onClick={() => go("importar")}>Importar</button>
         <div className="tb-stats">
           {timer}
@@ -958,6 +977,62 @@ function ConceitosScreen({ banco, st, iniciar }) {
   );
 }
 
+/* ───────────────────────── comparativos ───────────────────────── */
+function ComparativosScreen({ banco, st, iniciar }) {
+  return (
+    <div className="wrap screen">
+      <h2 className="h2">Comparativos <em>lado a lado</em></h2>
+      <p className="lead">Recursos que a prova costuma confundir, comparados ponto a ponto, com o conceito de cada um e as questões do tema.</p>
+      {COMPARATIVOS.map((c) => {
+        const qs = c.questoes.map((id) => banco.find((q) => q.id === id)).filter(Boolean);
+        const vistas = qs.filter((q) => st.hist[q.id]);
+        const ok = vistas.filter((q) => st.hist[q.id].ultimaOk).length;
+        return (
+          <details key={c.id} className="rev conc" open={COMPARATIVOS.length === 1}>
+            <summary>
+              <span className="cc-nome">{c.titulo}</span>
+              <span className="mono-s" style={{ marginLeft: "auto" }}>{qs.length} questões{vistas.length ? ` · ${pct(ok, vistas.length)}% de acerto` : ""}</span>
+            </summary>
+            <div className="rev-body cc">
+              <p className="mono-s" style={{ marginBottom: ".6rem" }}>{c.sub}</p>
+              <p className="cc-resumo">{c.resumo}</p>
+              <div className="cc-l">Tabela comparativa</div>
+              <div className="cmp-tab">
+                <table>
+                  <thead><tr><th>Aspecto</th>{c.colunas.map((k) => <th key={k}>{k}</th>)}</tr></thead>
+                  <tbody>{c.linhas.map(([asp, ...vals]) => (
+                    <tr key={asp}><th>{asp}</th>{vals.map((v, i) => <td key={i}>{v}</td>)}</tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <div className="cc-l">Conceito de cada um</div>
+              <div className="cmp-lados">
+                {c.lados.map((l) => (
+                  <div key={l.nome} className="cmp-lado">
+                    <h4>{l.nome}</h4>
+                    <p>{l.conceito}</p>
+                    <ol>{l.fluxo.map((f, i) => <li key={i}>{f}</li>)}</ol>
+                    <pre className="code">{l.codigo}</pre>
+                  </div>
+                ))}
+              </div>
+              <div className="cc-l">Como decidir na prova</div>
+              <ul>{c.decisao.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              <div className="cc-l er">Pegadinhas</div>
+              <ul className="cc-peg">{c.pegadinhas.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              {qs.length > 0 && (
+                <div className="row" style={{ marginTop: "1.2rem" }}>
+                  <button className="btn pri" onClick={() => iniciar("treino", embaralhar(qs))}>Treinar este comparativo ({qs.length}) →</button>
+                </div>
+              )}
+            </div>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ───────────────────────── app ───────────────────────── */
 export default function App() {
   const [st, setSt] = useState(carregar);
@@ -1090,6 +1165,7 @@ export default function App() {
             <AnaliseScreen st={st} banco={banco} resetar={() => { localStorage.removeItem(LS); setSt({ ...estadoInicial(), nome: st.nome }); }} />
           )}
           {tela === "conceitos" && <ConceitosScreen banco={banco} st={st} iniciar={iniciar} />}
+          {tela === "comparativos" && <ComparativosScreen banco={banco} st={st} iniciar={iniciar} />}
           {tela === "importar" && <ImportarScreen st={st} setExtras={(extras) => setSt((s) => ({ ...s, extras }))} />}
           <footer className="ft">
             <span>Projeto de estudo independente · não afiliado à AWS</span>

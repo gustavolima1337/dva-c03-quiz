@@ -1,5 +1,6 @@
 import { BANCO, DOMINIOS } from "../src/questoes/index.js";
 import { conceitoPorServico } from "../src/conceitos.js";
+import { COMPARATIVOS } from "../src/comparativos.js";
 let erros = 0;
 const ids = new Set();
 for (const q of BANCO) {
@@ -33,6 +34,7 @@ const maisLonga = unicas.filter((q) => {
 const taxa = maisLonga / unicas.length;
 console.log(`Correta é a mais longa em ${maisLonga}/${unicas.length} (${(taxa * 100).toFixed(0)}%) — aceitável entre 15% e 35%`);
 if (taxa > 0.35 || taxa < 0.15) erros++;
+for (const c of COMPARATIVOS) for (const id of c.questoes) if (!ids.has(id)) { erros++; console.log(`comparativo ${c.id}: questão inexistente ${id}`); }
 const por = {};
 for (const q of BANCO) por[q.d] = (por[q.d] || 0) + 1;
 console.log("Total:", BANCO.length, "| por domínio:", por, "| múltiplas:", BANCO.filter((q) => q.multi).length);
