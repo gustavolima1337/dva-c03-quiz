@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback, useContext, createCo
 import { BANCO, DOMINIOS, TIPOS, normalizar } from "./questoes/index.js";
 import { CONCEITOS, CATEGORIAS, conceitoPorServico } from "./conceitos.js";
 import { COMPARATIVOS } from "./comparativos.js";
+import { COMANDOS } from "./comandos.js";
 
 const ConceitoCtx = createContext(() => {});
 
@@ -317,6 +318,18 @@ button{font:inherit;color:inherit}
 .cmp-lado ol li{counter-increment:passo}
 .cmp-lado ol li::before{content:counter(passo) ".";color:var(--ac);font-family:var(--M)}
 
+/* comandos */
+.cmd{border-top:1px solid var(--b1);padding:.85rem 0}
+.cmd:first-child{border-top:0;padding-top:.2rem}
+.cmd-top{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.45rem}
+.cmd-api{font-family:var(--M);font-size:.66rem;color:var(--ac);border:1px solid rgba(255,153,0,.35);padding:.1rem .45rem}
+.cmd-o{font-size:.86rem;color:var(--tx);line-height:1.55}
+.cmd .code{margin:.2rem 0 .45rem;white-space:pre-wrap;word-break:break-all;font-size:.7rem;padding:.7rem .9rem}
+.cmd-p{font-size:.8rem;color:var(--t2);line-height:1.55}
+.cmd-p b{color:var(--ac);font-family:var(--M);font-size:.6rem;letter-spacing:.1em;margin-right:.4rem}
+.cmd-copy{margin-left:auto;font-family:var(--M);font-size:.6rem;background:none;border:1px solid var(--b2);color:var(--t2);padding:.15rem .5rem;cursor:pointer}
+.cmd-copy:hover{border-color:var(--ac);color:var(--ac)}
+
 /* importar */
 .drop{border:1px dashed var(--b2);padding:3rem 1.5rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
 .drop:hover,.drop.over{border-color:var(--ac);background:rgba(255,153,0,.03)}
@@ -365,6 +378,7 @@ function TopBar({ st, go, progresso, timer }) {
         <button className="link" onClick={() => go("analise")}>Análise</button>
         <button className="link" onClick={() => go("conceitos")}>Conceitos</button>
         <button className="link" onClick={() => go("comparativos")}>Comparativos</button>
+        <button className="link" onClick={() => go("comandos")}>Comandos</button>
         <button className="link" onClick={() => go("importar")}>Importar</button>
         <div className="tb-stats">
           {timer}
@@ -1033,6 +1047,70 @@ function ComparativosScreen({ banco, st, iniciar }) {
   );
 }
 
+/* ───────────────────────── comandos ───────────────────────── */
+function CopiarBtn({ txt }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <button className="cmd-copy" onClick={() => navigator.clipboard?.writeText(txt).then(() => { setOk(true); setTimeout(() => setOk(false), 1200); })}>
+      {ok ? "copiado ✓" : "copiar"}
+    </button>
+  );
+}
+
+function ComandosScreen() {
+  const [cat, setCat] = useState("");
+  const [busca, setBusca] = useState("");
+  const [abertos, setAbertos] = useState({});
+  const termo = busca.trim().toLowerCase();
+  const catDe = (s) => conceitoPorServico[s]?.cat || "";
+  const total = COMANDOS.reduce((n, g) => n + g.itens.length, 0);
+  const lista = COMANDOS.filter((g) => !cat || catDe(g.s) === cat)
+    .map((g) => ({ ...g, itens: !termo || g.s.toLowerCase().includes(termo) ? g.itens : g.itens.filter((i) => JSON.stringify(i).toLowerCase().includes(termo)) }))
+    .filter((g) => g.itens.length);
+  return (
+    <div className="wrap screen">
+      <h2 className="h2">Comandos <em>por serviço</em></h2>
+      <p className="lead">
+        {total} comandos de {COMANDOS.length} serviços, para consulta. Você não precisa decorar a sintaxe: a prova cobra saber
+        qual operação (API) resolve cada cenário e os parâmetros que mudam o comportamento. Por isso, cada item mostra o nome da API,
+        o que ela faz e a dica de prova.
+      </p>
+      <input className="busca" placeholder="Buscar (ex.: receipt-handle, assume-role, CAPABILITY, invalidation)…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      <div className="chips" style={{ margin: "1rem 0 1.5rem" }}>
+        <button className={`chip ${!cat ? "on" : ""}`} onClick={() => setCat("")}>Todos<small>{COMANDOS.length}</small></button>
+        {CATEGORIAS.map((k) => (
+          <button key={k} className={`chip ${cat === k ? "on" : ""}`} onClick={() => setCat(k)}>
+            {k}<small>{COMANDOS.filter((g) => catDe(g.s) === k).length}</small>
+          </button>
+        ))}
+      </div>
+      {!lista.length && <p className="lead">Nada encontrado para “{busca}”.</p>}
+      {lista.map((g) => (
+        <details key={g.s} className="rev conc" open={abertos[g.s] || !!termo} onToggle={(e) => { const v = e.currentTarget.open; setAbertos((a) => (a[g.s] === v ? a : { ...a, [g.s]: v })); }}>
+          <summary>
+            <span className="cc-nome">{g.s}</span>
+            <span className="tag">{catDe(g.s)}</span>
+            <span className="mono-s" style={{ marginLeft: "auto" }}>{g.itens.length} comandos</span>
+          </summary>
+          <div className="rev-body">
+            {g.itens.map((i, n) => (
+              <div key={n} className="cmd">
+                <div className="cmd-top">
+                  <span className="cmd-api">{i.api}</span>
+                  <span className="cmd-o">{i.o}</span>
+                  <CopiarBtn txt={i.cli} />
+                </div>
+                <pre className="code">{i.cli}</pre>
+                {i.p && <p className="cmd-p"><b>PROVA</b>{i.p}</p>}
+              </div>
+            ))}
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
 /* ───────────────────────── app ───────────────────────── */
 export default function App() {
   const [st, setSt] = useState(carregar);
@@ -1166,6 +1244,7 @@ export default function App() {
           )}
           {tela === "conceitos" && <ConceitosScreen banco={banco} st={st} iniciar={iniciar} />}
           {tela === "comparativos" && <ComparativosScreen banco={banco} st={st} iniciar={iniciar} />}
+          {tela === "comandos" && <ComandosScreen />}
           {tela === "importar" && <ImportarScreen st={st} setExtras={(extras) => setSt((s) => ({ ...s, extras }))} />}
           <footer className="ft">
             <span>Projeto de estudo independente · não afiliado à AWS</span>
